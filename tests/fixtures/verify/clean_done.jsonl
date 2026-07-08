@@ -1,0 +1,5 @@
+{"type":"user","message":{"content":[{"type":"tool_result","content":"PR #142 merged successfully"}]}}
+{"type":"assistant","timestamp":"2026-04-26T18:00:00Z","message":{"content":[{"type":"text","text":"Great — PR #142 is merged. Running /cleanup to release the worktree."}],"stop_reason":"end_turn"}}
+{"type":"user","message":{"content":[{"type":"tool_result","content":"worktree removed"}]}}
+{"type":"assistant","timestamp":"2026-04-26T18:01:00Z","message":{"content":[{"type":"text","text":"Cleanup complete. Branch deleted, worktree removed, slot released. All done with this task."}],"stop_reason":"end_turn"}}
+{"type":"assistant","timestamp":"2026-04-26T18:01:30Z","message":{"content":[{"type":"text","text":"Session summary written to docs/archive/2026-04-26-issue-X-summary.md and PR #143 opened. Auto-merge enabled. Nothing more to do — slot is free."}],"stop_reason":"end_turn"}}

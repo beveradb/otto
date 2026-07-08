@@ -1,0 +1,94 @@
+# Safe-prompt catalog for `otto escalate-prompt` (issue #82) AND
+# `otto.daemon.rules.detect_content_block` (workspace#436).
+#
+# This file is the source of truth for which Claude Code overlays can be
+# auto-handled vs. escalated to the operator via Pushbullet. It feeds two paths:
+#
+# 1. Notification hook (sub-second, fires when Claude Code pauses for
+#    permission). See `otto escalate-prompt`.
+# 2. Daemon-tick content-block rule (≤60s, captures pane text on every tick
+#    and dismisses Esc-class overlays the hook missed). See
+#    `otto.daemon.rules.detect_content_block`.
+#
+# DEFAULT IS ESCALATE — anything not matched here either escalates (legacy
+# hook) or falls through to the built-in heuristics (workspace#436 daemon
+# path). Add an explicit pattern only after observing it in
+# `runtime/prompts.jsonl` (or capturing the pane during a stuck event)
+# AND being confident the safe response is unambiguous and non-destructive.
+#
+# Schema:
+#   - id: <stable-string>
+#     description: <human-readable>
+#     block_kind: <permission-classifier | survey-overlay | auto-update-modal
+#                  | tip-overlay | unknown-overlay>     # workspace#436 — feeds the
+#                                                         # journal-entry kind tag
+#     match_any:        # any of these substrings (case-insensitive) in the pane tail
+#       - "..."
+#     require_all:      # AND all of these must also be present (narrow false-positives)
+#       - "..."
+#     safe_response: "1"      # menu number to send + Enter (digit-pick path)
+#     safe_keystroke: Escape  # workspace#436 — raw named key (Esc-dismiss path);
+#                              # mutually exclusive with safe_response. tmux/iterm2
+#                              # backends accept the names in their key allowlist
+#                              # (Escape, Enter, Tab, BSpace, Up/Down/Left/Right, Space).
+#     rationale: <why this is safe>
+#
+# First-match wins. A pattern with empty match_any never matches (degenerate).
+#
+# Operators tune this catalog by:
+#   1. Reviewing runtime/prompts.jsonl entries with result=escalated, OR
+#      runtime/daemon.jsonl entries with content_blocks fingerprints.
+#   2. Identifying recurring, unambiguously-safe patterns.
+#   3. Adding an entry here with a clear rationale.
+#   4. Optionally testing via:
+#        otto escalate-prompt A --text "<paste pane content>" --dry-run
+#      then checking the JSONL entry's `matched_id` and `result`.
+
+version: 1
+patterns:
+  # workspace#908 — Claude Code's first-run "Enable auto mode?" consent
+  # dialog. Defense-in-depth backstop: workspace#797 added the
+  # ensure_skip_auto_permission_prompt() write on `otto setup`, and
+  # workspace#908 layers 1+2 made every recycle/respawn re-ensure the
+  # flag and dismiss the dialog if it still appears. This catalog entry
+  # is the third layer — if the daemon ever respawns claude via a path
+  # that bypasses the previous defenses (or claude moves the consent
+  # gate to a settings file the otto setup path doesn't write to), the
+  # standard detect_content_block rule recovers within ~2min by sending
+  # '1' to the dialog's "Yes, and make it my default mode" choice (same
+  # pick as the hygiene path's _maybe_dismiss_consent_prompt, same pick
+  # the operator has consented to historically). require_all narrows the
+  # false-positive surface: both "Enable auto mode" and one of the
+  # match_any phrases only appear together in the actual dialog —
+  # routine "Allowed by auto mode" status lines don't.
+  - id: claude-auto-mode-consent
+    description: >
+      First-run "Enable auto mode?" dialog from claude --permission-mode
+      auto when ~/.claude/settings.json lacks skipAutoPermissionPrompt:
+      true (or the claude binary consults a settings file the otto setup
+      path doesn't write to).
+    block_kind: unknown-overlay
+    match_any:
+      - "Yes, and make it my default mode"
+      - "Yes, enable auto mode"
+    require_all:
+      - "Enable auto mode"
+    safe_response: "1"
+    rationale: >
+      "1" picks "Yes, and make it my default mode" — sets
+      skipAutoPermissionPrompt for future launches. Identical to the
+      historical consent the operator gave when the dialog first appeared.
+      Mirrors hygiene._maybe_dismiss_consent_prompt's choice.
+
+  # workspace#81 already removed the noisy 90% of permission prompts via the
+  # .claude/** allowlist; workspace#436's daemon rule has built-in heuristics
+  # for the four common BlockKinds (auto-update modal, survey, /btw tip,
+  # permission classifier). The catalog is the operator-tunable layer for:
+  #   - new TUI overlays Claude Code introduces between the heuristic
+  #     versions (the catalog hot-reloads on the next tick — no daemon
+  #     restart needed);
+  #   - whitelisting specific permission-classifier prompts for auto-allow
+  #     (Phase 2 of workspace#436): `block_kind: permission-classifier` +
+  #     `match_any: ["1. Yes"]` + `require_all: ["<the exact safe command>"]`
+  #     + `safe_response: "1"`.
+  # We grow this catalog data-driven from JSONL observations, not by guessing.

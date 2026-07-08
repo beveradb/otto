@@ -1,0 +1,2 @@
+{"type":"user","message":{"content":[{"type":"tool_result","content":"all checks passing"}]}}
+{"type":"assistant","timestamp":"2026-04-26T18:00:00Z","message":{"content":[{"type":"text","text":"Tests pass and the PR is open at #155. The auth change touches the mobile login flow indirectly (the shared token validator), so I'm flagging that for awareness — I haven't tested mobile end-to-end. Either we trust the unit tests there or someone should give it a quick smoke. PR otherwise looks good."}],"stop_reason":"end_turn"}}

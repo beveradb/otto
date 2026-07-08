@@ -1,0 +1,32 @@
+[project]
+name = "otto-orchestrator"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "Otto — Coding Agent Orchestrator: orchestrate parallel Claude Code workers to drain a GitHub backlog."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Andrew Beveridge" }]
+dependencies = ["pyyaml>=6.0"]
+
+[project.scripts]
+otto = "otto.cli:main"
+
+[project.optional-dependencies]
+# Test-only third-party deps. The lifted core modules `otto.control_plane_client`
+# and `otto.web_push` import `requests` / `cryptography` at module scope (carried
+# over verbatim from the WFM source); they are needed to import+exercise those
+# modules under pytest. Runtime `dependencies` above stays pyyaml-only per the
+# extraction plan — making these two imports optional/lazy is a genericization task.
+dev = ["pytest>=8.0", "requests>=2.31", "cryptography>=42.0", "pyjwt>=2.8", "pywebpush==2.0.0"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["otto*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --tb=short"

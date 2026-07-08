@@ -1,0 +1,32 @@
+# Generic test project config. Loaded suite-wide via OTTO_CONFIG, which
+# tests/conftest.py sets at import time (before any test module imports
+# otto.config). Establishes deterministic, non-branded identifiers so the
+# suite asserts against generic values.
+#
+# `workspace` is intentionally first so WORKSPACE_REPO == "acme/workspace"
+# (owner/repos[0]), matching the historical single-repo default that the
+# fixtures reference as the workspace/tracking repo.
+owner: acme
+repos:
+  - workspace
+  - backend
+  - frontend
+  - bot
+  - protocol
+  - e2e-sites
+assignees:
+  - alice
+  - bob
+  - any
+  - unassigned
+claimers:
+  - laptop-orchestrator
+worker_slots:
+  - A
+  - B
+  - C
+approve_authors:
+  - alice
+  - bob
+label_prefix: "otto:"
+branch_model: trunk

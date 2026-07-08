@@ -1,0 +1,13 @@
+# Python bytecode
+__pycache__/
+*.pyc
+*.pyo
+
+# Packaging / build artifacts
+*.egg-info/
+
+# Local virtualenvs
+.venv/
+
+# Runtime state (never commit — live state, transcripts, kickoff files)
+runtime/

@@ -1,0 +1,10 @@
+# Otto project config. Copy to your repo root as `otto.yaml`, or point
+# $OTTO_CONFIG at it. Only `owner` and `repos` are required.
+owner: YOUR_GITHUB_USER_OR_ORG      # e.g. "acme" for github.com/acme/*
+repos: [YOUR_REPO]                  # repos Otto dispatches work across
+default_branch: main
+branch_model: trunk                 # trunk = merge straight to default_branch
+assignees: [any]                    # wfm:assignee:* values this deployment claims
+worker_slots: [A, B, C]             # one Claude Code worker per slot
+label_prefix: "otto:"               # GitHub label namespace Otto provisions/uses
+# approve_authors: [your-gh-login]  # logins whose /approve resumes gated work

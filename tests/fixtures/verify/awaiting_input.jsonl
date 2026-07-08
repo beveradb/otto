@@ -1,0 +1,2 @@
+{"type":"user","message":{"content":[{"type":"text","text":"continue"}]}}
+{"type":"assistant","timestamp":"2026-04-26T18:00:00Z","message":{"content":[{"type":"text","text":"I've drafted both fixes. Two options:\n\n1. Bundle them into a single PR (faster review, more atomic).\n2. Split into two PRs (clearer diffs, easier to revert one).\n\nWhich would you prefer? Let me know and I'll proceed."}],"stop_reason":"end_turn"}}

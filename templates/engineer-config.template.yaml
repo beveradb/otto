@@ -1,0 +1,16 @@
+# Otto engineer config — fill in the placeholders and pass to:
+#   otto vm provision-engineer --config <name>.yaml --secrets-file <name>.secrets.env
+#
+# Schema: the EngineerConfig type in your VM-provisioning module.
+# Runbook: see your engineer VM onboarding docs.
+
+name: your-name                           # e.g. jane — must match [a-z][a-z0-9_-]*
+email: you@example.com                    # used for IAP IAM binding
+git_name: Your Name                       # used for git commits authored on the VM
+git_email: you@example.com                # may differ from `email` if you prefer
+claude_config_repo: ""                    # optional: <gh-username>/<repo> for personal Claude config overlay; "" = team baseline only
+envrc_secret: otto-<name>-envrc           # GCP secret name; matches stage_secrets() mapping
+
+# Optional fields (omit to use defaults):
+#   vm_gce_name: <existing-gce-name>                    # ONLY if grandfathering an existing GCE name
+#   runtime_disk_gce_name: <existing-runtime-disk-name>
