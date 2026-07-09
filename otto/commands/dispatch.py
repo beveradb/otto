@@ -645,8 +645,8 @@ def dispatch(
             by_pane=by_pane,
         )
         raise DispatchError(
-            f"kickoff for #{num} has {e} Kickoff NOT sent; slot "
-            f"{chosen_slot} reverted to idle."
+            f"dispatch of #{num} aborted — {e} Slot {chosen_slot} "
+            f"reverted to idle; kickoff NOT sent."
         ) from e
     # Issue #37 — append a per-dispatch UUID4 token as a hidden HTML comment so
     # the capture step can identify which JSONL belongs to this dispatch under

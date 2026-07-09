@@ -158,12 +158,15 @@ def test_project_vars_and_profile_template_resolution(tmp_path, monkeypatch):
     (prof / "templates").mkdir(parents=True)
     (prof / "otto.yaml").write_text("vars:\n  APP_URL: https://acme.example.com\n")
     (prof / "templates" / "worker-kickoff.md").write_text("ACME OVERRIDE\n")
+    (prof / "templates" / "worker-kickoff-resume.md").write_text("ACME RESUME\n")
     (tmp_path / "otto.yaml").write_text("owner: acme\nprofile: acme\n")
 
     restore = _reload_config_with(monkeypatch, tmp_path / "otto.yaml")
     try:
         assert config.PROJECT_VARS["APP_URL"] == "https://acme.example.com"
         assert config.KICKOFF_TEMPLATE == prof / "templates" / "worker-kickoff.md"
+        # Resume template is profile-aware too (checkpoint resume honours it).
+        assert config.RESUME_KICKOFF_TEMPLATE == prof / "templates" / "worker-kickoff-resume.md"
     finally:
         restore()
 

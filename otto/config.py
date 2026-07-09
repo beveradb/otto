@@ -44,6 +44,7 @@ def _template(name: str) -> Path:
 
 
 KICKOFF_TEMPLATE: Path = _template("worker-kickoff.md")
+RESUME_KICKOFF_TEMPLATE: Path = _template("worker-kickoff-resume.md")
 TRIAGE_KICKOFF_TEMPLATE: Path = _template("triage-kickoff.md")
 TRIAGE_TEMPLATE: Path = _template("triage.md")
 TRIAGE_LLM_TEMPLATE: Path = _template("triage-llm.md")

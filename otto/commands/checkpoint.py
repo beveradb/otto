@@ -35,6 +35,7 @@ from otto.commands import send as send_cmd
 from otto.config import (
     CLAUDE_PROJECT_DIR,
     PROJECT_VARS,
+    RESUME_KICKOFF_TEMPLATE,
     RUNTIME_DIR,
     TEMPLATES_DIR,
     WORKER_SLOTS,
@@ -231,7 +232,26 @@ def _real_dispatch_resume(
         autonomy_level
     )["plan_pr_merge_instruction"]
 
-    template = (TEMPLATES_DIR / "worker-kickoff-resume.md").read_text()
+    # RESUME_KICKOFF_TEMPLATE is profile-aware (a profile may ship its own
+    # templates/worker-kickoff-resume.md override), matching fresh dispatch.
+    template = RESUME_KICKOFF_TEMPLATE.read_text()
+
+    # Phase 4 — validate every {{token}} the resume template references is
+    # fillable (the runtime scalar keys below + the project vars) BEFORE
+    # substituting, so a brief/title/var value that itself contains {{…}} can't
+    # false-abort. Fail loud as a CheckpointError (this module's convention).
+    _resume_fillable = {
+        "{{slot}}", "{{issue_num}}", "{{title}}", "{{brief}}",
+        "{{acceptance_criteria}}", "{{repos_list}}", "{{notes}}",
+        "{{issue_url}}", "{{checkpoint_path}}", "{{plan_pr_merge_instruction}}",
+    } | {"{{" + k + "}}" for k in PROJECT_VARS}
+    try:
+        render_mod.assert_tokens_resolvable(
+            template, fillable=_resume_fillable, context=f"resume kickoff #{num}"
+        )
+    except render_mod.UnresolvedTokenError as e:
+        raise CheckpointError(str(e)) from e
+
     filled = (
         template
         .replace("{{slot}}", slot)
@@ -245,14 +265,10 @@ def _real_dispatch_resume(
         .replace("{{checkpoint_path}}", str(checkpoint_path))
         .replace("{{plan_pr_merge_instruction}}", plan_pr_merge_instruction)
     )
-
-    # Phase 4 — fill project {{TOKEN}} vars (APP_URL, PROJECT_NAME, …), strip
-    # the scaffolding hint comments, and fail loud if any {{…}} survives into
-    # the resumed kickoff. strip runs before substitute so the {{TOKEN}} inside
-    # a hint comment is removed while still in token form.
+    # Fill project vars + strip the scaffolding hint comments (strip before
+    # substitute so a hint's {{TOKEN}} is removed while still in token form).
     filled = render_mod.strip_hint_comments(filled)
     filled = render_mod.substitute_vars(filled, PROJECT_VARS)
-    render_mod.assert_no_unresolved_tokens(filled, context=f"resume kickoff #{num}")
 
     # Per-dispatch fingerprint (issue #37 pattern) so the post-/clear capture
     # disambiguates the new session under any concurrent activity.
