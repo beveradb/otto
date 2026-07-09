@@ -30,3 +30,13 @@ approve_authors:
   - bob
 label_prefix: "otto:"
 branch_model: trunk
+# Phase 4 project vars — a realistic, generic set so tests that dispatch the
+# real worker-kickoff template render cleanly. Fail-loud (unresolved-token
+# abort) is exercised explicitly by tests that monkeypatch PROJECT_VARS empty.
+vars:
+  PROJECT_NAME: Acme
+  APP_URL: https://acme.example.com
+  DEV_URL: https://dev.acme.example.com
+  TEST_COMMAND: make test
+  DEPLOY_STEP: make deploy
+  REPOS: workspace
