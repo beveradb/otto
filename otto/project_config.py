@@ -61,19 +61,91 @@ def _find_config(path: Path | None) -> Path | None:
     return None
 
 
-def load_project_config(path: Path | None = None) -> ProjectConfig:
+def _active_profile_name(raw: dict) -> str | None:
+    """The active profile name: ``OTTO_PROFILE`` env wins, else the ``profile:``
+    key in the project ``otto.yaml``, else None."""
+    env = os.environ.get("OTTO_PROFILE")
+    if env:
+        return env
+    name = raw.get("profile")
+    return str(name) if name else None
+
+
+def resolve_profile_dir(name: str, config_path: Path) -> Path | None:
+    """Resolve a profile directory. User profiles (a ``profiles/<name>/`` dir
+    next to the project ``otto.yaml``) win over Otto's bundled profiles
+    (``<package>/profiles/<name>/``). Returns None if neither exists."""
+    candidates = (
+        config_path.parent / "profiles" / name,
+        Path(__file__).resolve().parent / "profiles" / name,
+    )
+    for c in candidates:
+        if c.is_dir():
+            return c
+    return None
+
+
+def active_profile_dir(path: Path | None = None) -> Path | None:
+    """The resolved directory of the active profile (or None)."""
     found = _find_config(path)
     if found is None:
-        return DEFAULT_CONFIG
+        # OTTO_PROFILE selected with no otto.yaml present: resolve relative to
+        # the current working directory.
+        env = os.environ.get("OTTO_PROFILE")
+        if not env:
+            return None
+        return resolve_profile_dir(env, Path.cwd() / "otto.yaml")
     raw = yaml.safe_load(found.read_text()) or {}
+    name = _active_profile_name(raw)
+    if not name:
+        return None
+    return resolve_profile_dir(name, found)
+
+
+def _merge_layers(layers: list[dict]) -> dict:
+    """Merge raw config dicts low→high. Scalar/list fields overwrite; the
+    ``vars`` map deep-merges per key so a higher layer overrides one var
+    without dropping the rest."""
+    merged: dict = {}
+    merged_vars: dict = {}
+    for layer in layers:
+        for key, value in layer.items():
+            if key == "vars" and value is not None:
+                merged_vars.update({str(k): str(v) for k, v in dict(value).items()})
+            else:
+                merged[key] = value
+    if merged_vars:
+        merged["vars"] = merged_vars
+    return merged
+
+
+def _build_config(merged: dict) -> ProjectConfig:
+    """Coerce a merged raw dict into a ``ProjectConfig`` over the default."""
     coerced: dict = {}
-    for key, value in raw.items():
+    for key, value in merged.items():
         if key == "vars" and value is not None:
-            coerced["vars"] = tuple(
-                sorted((str(k), str(v)) for k, v in dict(value).items())
-            )
+            coerced["vars"] = tuple(sorted((str(k), str(v)) for k, v in value.items()))
         elif key in _TUPLE_FIELDS and value is not None:
             coerced[key] = tuple(value)
         elif key in ProjectConfig.__dataclass_fields__:
             coerced[key] = value
     return replace(DEFAULT_CONFIG, **coerced)
+
+
+def load_project_config(path: Path | None = None) -> ProjectConfig:
+    """Load the project config, merging ``DEFAULT_CONFIG`` < active profile
+    fragment < the project ``otto.yaml`` (``vars`` deep-merged per key)."""
+    found = _find_config(path)
+    if found is None:
+        return DEFAULT_CONFIG
+    raw = yaml.safe_load(found.read_text()) or {}
+    layers: list[dict] = []
+    name = _active_profile_name(raw)
+    if name:
+        pdir = resolve_profile_dir(name, found)
+        if pdir is not None:
+            frag = pdir / "otto.yaml"
+            if frag.is_file():
+                layers.append(yaml.safe_load(frag.read_text()) or {})
+    layers.append(raw)  # top-level otto.yaml is highest precedence
+    return _build_config(_merge_layers(layers))

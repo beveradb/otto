@@ -61,6 +61,12 @@ def _isolate_runtime(tmp_path, monkeypatch):
     # ambient value (e.g. from a developer's direnv) makes those tests fail even
     # though they pass in a clean CI shell. Isolate it like the vars above.
     monkeypatch.delenv("OTTO_REMOTE_MANAGER", raising=False)
+    # OTTO_PROFILE (Phase 4) selects a config/prompt profile. An ambient value
+    # (a developer's direnv, or a shell that ran an OTTO_PROFILE=… smoke test)
+    # would activate profile resolution + merge for every test that reloads
+    # config or calls load_project_config(), silently changing vars/templates.
+    # Isolate it like the vars above; profile tests set their own via setenv.
+    monkeypatch.delenv("OTTO_PROFILE", raising=False)
     # Pin the operator name to a generic value so engineer_name() is
     # deterministic across machines (otherwise it falls through to $USER,
     # the real developer's login) and always lands a valid assignee from the

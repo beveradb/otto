@@ -95,3 +95,66 @@ def test_vars_coerced_to_map(tmp_path):
 def test_default_config_has_empty_vars():
     assert DEFAULT_CONFIG.vars == ()
     assert DEFAULT_CONFIG.vars_map == {}
+
+
+def _write_profile(root, name, body):
+    d = root / "profiles" / name
+    d.mkdir(parents=True)
+    (d / "otto.yaml").write_text(body)
+    return d
+
+
+def test_profile_selected_by_key_supplies_vars(tmp_path, monkeypatch):
+    monkeypatch.delenv("OTTO_PROFILE", raising=False)
+    _write_profile(tmp_path, "acme", "vars:\n  APP_URL: https://acme.example.com\n")
+    cfg = tmp_path / "otto.yaml"
+    cfg.write_text("owner: acme\nprofile: acme\n")
+    pc = load_project_config(cfg)
+    assert pc.owner == "acme"
+    assert pc.vars_map["APP_URL"] == "https://acme.example.com"
+
+
+def test_otto_yaml_overrides_profile_per_key(tmp_path, monkeypatch):
+    monkeypatch.delenv("OTTO_PROFILE", raising=False)
+    _write_profile(
+        tmp_path, "acme",
+        "branch_model: dev-first\n"
+        "vars:\n  APP_URL: https://profile.example.com\n  DEV_URL: https://dev.example.com\n",
+    )
+    cfg = tmp_path / "otto.yaml"
+    cfg.write_text(
+        "profile: acme\n"
+        "vars:\n  APP_URL: https://override.example.com\n"  # overrides one key
+    )
+    pc = load_project_config(cfg)
+    assert pc.branch_model == "dev-first"                     # from profile
+    assert pc.vars_map["APP_URL"] == "https://override.example.com"  # otto.yaml wins
+    assert pc.vars_map["DEV_URL"] == "https://dev.example.com"       # profile key kept
+
+
+def test_env_profile_overrides_key(tmp_path, monkeypatch):
+    _write_profile(tmp_path, "envp", "vars:\n  PROJECT_NAME: FromEnvProfile\n")
+    _write_profile(tmp_path, "keyp", "vars:\n  PROJECT_NAME: FromKeyProfile\n")
+    cfg = tmp_path / "otto.yaml"
+    cfg.write_text("profile: keyp\n")
+    monkeypatch.setenv("OTTO_PROFILE", "envp")
+    pc = load_project_config(cfg)
+    assert pc.vars_map["PROJECT_NAME"] == "FromEnvProfile"
+
+
+def test_unknown_profile_is_ignored(tmp_path, monkeypatch):
+    monkeypatch.delenv("OTTO_PROFILE", raising=False)
+    cfg = tmp_path / "otto.yaml"
+    cfg.write_text("owner: acme\nprofile: does-not-exist\n")
+    pc = load_project_config(cfg)  # must not raise
+    assert pc.owner == "acme"
+    assert pc.vars_map == {}
+
+
+def test_active_profile_dir_resolves(tmp_path, monkeypatch):
+    from otto.project_config import active_profile_dir
+    monkeypatch.delenv("OTTO_PROFILE", raising=False)
+    d = _write_profile(tmp_path, "acme", "vars: {}\n")
+    cfg = tmp_path / "otto.yaml"
+    cfg.write_text("profile: acme\n")
+    assert active_profile_dir(cfg) == d
