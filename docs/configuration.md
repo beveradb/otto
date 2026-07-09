@@ -34,6 +34,15 @@ label_prefix: "otto:"       # namespace for the labels Otto provisions (default:
 
 workspace_root: null        # optional: absolute path to your repo checkout root
                             #   (else derived from OTTO_WORKSPACE_ROOT / the OS user)
+
+profile: starter            # optional: base config on a named profile (see below)
+vars:                       # project {{TOKEN}} values filled into worker prompts
+  PROJECT_NAME: Acme
+  APP_URL: https://acme.com
+  DEV_URL: https://dev.acme.com
+  TEST_COMMAND: make test
+  DEPLOY_STEP: make deploy
+  REPOS: web
 ```
 
 | Field | Type | Default | Purpose |
@@ -48,6 +57,72 @@ workspace_root: null        # optional: absolute path to your repo checkout root
 | `approve_authors` | list | `[]` | GitHub logins whose `/approve` comment resumes a review‑gated worker. |
 | `label_prefix` | string | `otto:` | Prefix for every label Otto provisions and reads. An org adopting Otto onto an existing label scheme can override this. |
 | `workspace_root` | string \| null | `null` | Where your repo(s) are checked out. Falls back to `OTTO_WORKSPACE_ROOT`, then `/home/<user>/workspace`. |
+| `profile` | string | — | Name of a profile to base this config on (see below). `OTTO_PROFILE` overrides it. |
+| `vars` | map | `{}` | Project `{{TOKEN}}` values substituted into the worker/triage prompts (see below). |
+
+## Project vars & profiles
+
+The worker and triage prompts Otto dispatches are generic templates with
+`{{TOKEN}}` placeholders. Runtime values (`{{issue_num}}`, `{{slot}}`, the issue
+brief, …) are filled per dispatch. **Project** values — your app URL, test
+command, project name — come from the **`vars:` map**.
+
+### `vars:` — project token substitution
+
+Any `{{UPPER_TOKEN}}` in a prompt is replaced by `vars[TOKEN]`. The prompt
+skeleton ships with six recommended keys, but the map is free‑form — add any
+token your own prompt overrides reference, with **zero code changes**:
+
+| Token | Fills |
+|---|---|
+| `PROJECT_NAME` | The project name in the worker's self‑description. |
+| `APP_URL` | Your production app URL (smoke tests, evidence). |
+| `DEV_URL` | Your dev/staging URL (dev‑first verification). |
+| `TEST_COMMAND` | The command that runs your test suite. |
+| `DEPLOY_STEP` | The command that deploys your change. |
+| `REPOS` | A human‑readable hint of the repo(s) `/start` operates on. |
+
+**Fail‑loud:** if a dispatched prompt still contains an unresolved `{{TOKEN}}`
+after substitution, the dispatch is **aborted** (the slot is released) rather
+than sending a corrupt kickoff. Set every token your templates use.
+
+### Profiles
+
+A **profile** is a reusable, named bundle of config + prompt overrides:
+
+```
+profiles/
+  <name>/
+    otto.yaml            # a config fragment (typically a vars: block)
+    templates/           # optional prompt overrides
+      worker-kickoff.md
+```
+
+- **Select** a profile with `profile: <name>` in your `otto.yaml`, or the
+  `OTTO_PROFILE` environment variable (env wins).
+- **Resolution:** a `profiles/<name>/` next to your `otto.yaml` wins over
+  Otto's bundled profiles (e.g. `starter`).
+- **Precedence** (low → high): built‑in defaults **<** the profile fragment
+  **<** your `otto.yaml`. The `vars:` map is **deep‑merged per key**, so you can
+  base on a profile and override a single value.
+- **Template overrides:** if a profile provides `templates/worker-kickoff.md`
+  (etc.), it replaces the shipped one. Keep the autonomy anchors
+  (`{{plan_review_block}}`, `{{pr_review_block}}`,
+  `{{plan_pr_merge_instruction}}`) if you override `worker-kickoff.md`, or a
+  review‑gated worker loses its stop instructions.
+
+### Adopting Otto in your project
+
+1. Copy the bundled `starter` profile as a starting point, or add
+   `profiles/<yourproject>/otto.yaml` with your `vars:`.
+2. Set `profile: <yourproject>` (or `OTTO_PROFILE`) — or just put a `vars:`
+   block straight in your `otto.yaml` if you don't need a reusable bundle.
+3. Override individual values in your top‑level `otto.yaml` as needed.
+4. Dispatch a task and confirm the worker kickoff reads with your URLs and
+   commands (and no literal `{{…}}`).
+
+Worked example — `OTTO_PROFILE=starter` supplies generic `example.com` values so
+you can see a fully‑rendered kickoff before authoring your own.
 
 ## The label taxonomy
 
@@ -68,6 +143,7 @@ Behavioural knobs are read **each tick**, so you can change them without restart
 | Variable | Default | Effect |
 |---|---|---|
 | `OTTO_CONFIG` | — | Explicit path to `otto.yaml`. |
+| `OTTO_PROFILE` | (config) | Active profile name (overrides the `profile:` key). |
 | `OTTO_RUNTIME_DIR` | `<pkg>/runtime` | Where state, logs, and transcripts live. |
 | `OTTO_ENGINEER_NAME` | `$USER` → `operator` | Operator/engineer identity. |
 | `OTTO_WORKSPACE_ROOT` | derived | Repo checkout root (overrides `workspace_root`). |
