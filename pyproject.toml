@@ -12,12 +12,17 @@ dependencies = ["pyyaml>=6.0"]
 otto = "otto.cli:main"
 
 [project.optional-dependencies]
-# Test-only third-party deps. The lifted core modules `otto.control_plane_client`
-# and `otto.web_push` import `requests` / `cryptography` at module scope (carried
-# over verbatim from the WFM source); they are needed to import+exercise those
-# modules under pytest. Runtime `dependencies` above stays pyyaml-only per the
-# extraction plan — making these two imports optional/lazy is a genericization task.
-dev = ["pytest>=8.0", "requests>=2.31", "cryptography>=42.0", "pyjwt>=2.8", "pywebpush==2.0.0"]
+# Optional feature deps — the core (`dependencies` above) stays pyyaml-only, and
+# every heavy dep is imported lazily so the core imports without them. Install a
+# feature's extra to enable it; each feature fails soft (logs + degrades) when
+# its dep or credentials are absent. `full` = every optional feature.
+notify = ["pywebpush>=2.0", "cryptography>=42.0"]                    # web-push (Discord uses stdlib urllib)
+github-app = ["pyjwt>=2.8", "cryptography>=42.0", "requests>=2.31"]  # GitHub App bot auth (else falls back to PAT)
+control-plane = ["requests>=2.31"]                                   # multi-VM control-plane client
+full = ["pywebpush>=2.0", "cryptography>=42.0", "pyjwt>=2.8", "requests>=2.31"]
+# Test toolchain: pytest + all feature deps so the suite can exercise them.
+# pywebpush is pinned (its round-trip test's stub tracks the 2.0.0 response shape).
+dev = ["pytest>=8.0", "pywebpush==2.0.0", "cryptography>=42.0", "pyjwt>=2.8", "requests>=2.31"]
 
 [build-system]
 requires = ["setuptools>=68"]

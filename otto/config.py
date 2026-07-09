@@ -17,7 +17,7 @@ _PROFILE_DIR = active_profile_dir()
 # by ``otto.render``. Sourced from the otto.yaml / active-profile ``vars:`` map.
 PROJECT_VARS: dict[str, str] = _PROJECT.vars_map
 
-# .workflow-manager/wfm/config.py → parents[1] is .workflow-manager
+# otto/config.py → parents[1] is the repo root (holds templates/, examples/, …).
 OTTO_ROOT: Path = Path(__file__).resolve().parents[1]
 
 # ``OTTO_RUNTIME_DIR`` env-var override (workspace#302). Lets test subprocesses

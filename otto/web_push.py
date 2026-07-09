@@ -379,15 +379,15 @@ def fanout(
     key_path = str(vapid_private_key_path())
     sub_claims = {"sub": vapid_subject()}
 
-    # Lazy-import pywebpush so the module is importable in test environments
-    # without the dependency installed (covers the CLI on a fresh laptop
-    # before pip install -r web/requirements.txt).
+    # Lazy-import pywebpush so the module is importable without the dependency
+    # installed (covers the CLI on a fresh laptop before the notify extra is
+    # installed). The caller (`otto push`) catches WebPushConfigError and logs a
+    # `fanout-failed` audit entry rather than raising — web-push fails soft.
     try:
         from pywebpush import WebPushException, webpush
     except ImportError as exc:
         raise WebPushConfigError(
-            "pywebpush not installed — run "
-            "`pip install -r .workflow-manager/web/requirements.txt`"
+            'pywebpush not installed — run pip install "otto-orchestrator[notify]"'
         ) from exc
 
     payload = json.dumps({
