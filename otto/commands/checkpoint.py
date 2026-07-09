@@ -27,13 +27,14 @@ import uuid as _uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from otto import context, log, state
+from otto import context, log, render as render_mod, state
 from otto.backends.base import PaneBackend
 from otto.commands import dispatch as dispatch_mod
 from otto.commands import push as push_cmd
 from otto.commands import send as send_cmd
 from otto.config import (
     CLAUDE_PROJECT_DIR,
+    PROJECT_VARS,
     RUNTIME_DIR,
     TEMPLATES_DIR,
     WORKER_SLOTS,
@@ -244,6 +245,14 @@ def _real_dispatch_resume(
         .replace("{{checkpoint_path}}", str(checkpoint_path))
         .replace("{{plan_pr_merge_instruction}}", plan_pr_merge_instruction)
     )
+
+    # Phase 4 — fill project {{TOKEN}} vars (APP_URL, PROJECT_NAME, …), strip
+    # the scaffolding hint comments, and fail loud if any {{…}} survives into
+    # the resumed kickoff. strip runs before substitute so the {{TOKEN}} inside
+    # a hint comment is removed while still in token form.
+    filled = render_mod.strip_hint_comments(filled)
+    filled = render_mod.substitute_vars(filled, PROJECT_VARS)
+    render_mod.assert_no_unresolved_tokens(filled, context=f"resume kickoff #{num}")
 
     # Per-dispatch fingerprint (issue #37 pattern) so the post-/clear capture
     # disambiguates the new session under any concurrent activity.

@@ -410,6 +410,14 @@ def test_dispatch_resume_renders_resume_template_with_checkpoint_path(
         lambda fingerprint, after, timeout=12.0: "new-resumed-uuid",
     )
 
+    # Phase 4 — the real resume template carries the six project tokens; supply
+    # vars so they resolve (empty vars would fail the guard — see below).
+    monkeypatch.setattr(cp, "PROJECT_VARS", {
+        "PROJECT_NAME": "Acme", "APP_URL": "https://acme.example.com",
+        "DEV_URL": "https://dev.acme.example.com", "TEST_COMMAND": "make test",
+        "DEPLOY_STEP": "make deploy", "REPOS": "app",
+    })
+
     backend = cp_env["backend"]
     ckpt_path = cp_env["ckpt_dir"] / "wfm-checkpoint-A-100.md"
     ckpt_path.write_text(_checkpoint_body(slot="A", issue=100, token="TOK"))
@@ -430,7 +438,43 @@ def test_dispatch_resume_renders_resume_template_with_checkpoint_path(
     # And the standard issue brief is preserved
     assert "brief text" in sent
     assert "AC1" in sent
+    # Phase 4: project vars filled; no unresolved {{token}} survives.
+    assert "{{" not in sent
+    assert "Acme" in sent
 
     # State gets the new claude_session_uuid
     s = state.load()
     assert s["active_workers"]["A"]["claude_session_uuid"] == "new-resumed-uuid"
+
+
+def test_dispatch_resume_fails_loud_on_unresolved_token(cp_env, monkeypatch, tmp_path):
+    """Phase 4: the resume kickoff must fail loud (not dispatch a corrupt
+    prompt) if a project token has no value in config/profile vars."""
+    from otto.commands import dispatch as dispatch_mod
+    from otto import gh as gh_mod
+    from otto.render import UnresolvedTokenError
+
+    monkeypatch.setattr(dispatch_mod, "CLAUDE_PROJECT_DIR", tmp_path / "claude")
+    monkeypatch.setattr(dispatch_mod, "RUNTIME_DIR", tmp_path / "runtime")
+    monkeypatch.setattr(gh_mod, "issue_view", lambda num, repo, fields=None: {
+        "labels": [{"name": "otto:state:in-progress"}],
+        "title": "t",
+        "body": "## Brief\nb\n",
+    })
+    monkeypatch.setattr(gh_mod, "issue_edit", lambda *a, **kw: None)
+    monkeypatch.setattr(
+        dispatch_mod, "_capture_claude_session_uuid",
+        lambda fingerprint, after, timeout=12.0: "u",
+    )
+    monkeypatch.setattr(cp, "PROJECT_VARS", {})  # six project tokens unset
+
+    backend = cp_env["backend"]
+    ckpt_path = cp_env["ckpt_dir"] / "wfm-checkpoint-A-100.md"
+    ckpt_path.write_text(_checkpoint_body(slot="A", issue=100, token="TOK"))
+    monkeypatch.setattr(cp, "_dispatch_resume", cp._real_dispatch_resume)
+
+    with pytest.raises(UnresolvedTokenError):
+        cp._real_dispatch_resume(
+            num=100, slot="A", checkpoint_path=ckpt_path, backend=backend,
+            by_pane="manager",
+        )
