@@ -33,7 +33,12 @@ import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SCAN_ROOTS = (REPO_ROOT / "otto", REPO_ROOT / "tests", REPO_ROOT / "templates")
+SCAN_ROOTS = (
+    REPO_ROOT / "otto",
+    REPO_ROOT / "tests",
+    REPO_ROOT / "templates",
+    REPO_ROOT / "examples",
+)
 SCAN_SUFFIXES = (".py", ".md", ".yaml", ".mjs")
 SKIP_DIRS = {".venv", ".git", "__pycache__"}
 SELF = Path(__file__).name

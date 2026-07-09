@@ -1,0 +1,12 @@
+# The `starter` profile — a worked example of Phase-4 vars. Select it with
+# `profile: starter` in your otto.yaml (or `OTTO_PROFILE=starter`), then
+# override any value in your own otto.yaml. To author your own profile, add a
+# `profiles/<name>/` dir in your repo; put an otto.yaml fragment here and any
+# prompt overrides under `profiles/<name>/templates/`.
+vars:
+  PROJECT_NAME: Example
+  APP_URL: https://example.com
+  DEV_URL: https://dev.example.com
+  TEST_COMMAND: make test
+  DEPLOY_STEP: make deploy
+  REPOS: app

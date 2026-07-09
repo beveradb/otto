@@ -8,3 +8,16 @@ assignees: [any]                    # wfm:assignee:* values this deployment clai
 worker_slots: [A, B, C]             # one Claude Code worker per slot
 label_prefix: "otto:"               # GitHub label namespace Otto provisions/uses
 # approve_authors: [your-gh-login]  # logins whose /approve resumes gated work
+
+# profile: starter                  # select a bundled or profiles/<name>/ profile
+
+# Project ``{{TOKEN}}`` values substituted into the worker/triage prompts. The
+# six below are the recommended keys; add any others your prompt overrides use.
+# A dispatch aborts (fail-loud) if a prompt still contains an unresolved token.
+vars:
+  PROJECT_NAME: YOUR_PROJECT
+  APP_URL: https://example.com
+  DEV_URL: https://dev.example.com
+  TEST_COMMAND: make test
+  DEPLOY_STEP: make deploy
+  REPOS: YOUR_REPO

@@ -18,7 +18,12 @@ import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SCAN_ROOTS = (REPO_ROOT / "otto", REPO_ROOT / "tests", REPO_ROOT / "templates")
+SCAN_ROOTS = (
+    REPO_ROOT / "otto",
+    REPO_ROOT / "tests",
+    REPO_ROOT / "templates",
+    REPO_ROOT / "examples",
+)
 SCAN_SUFFIXES = (".py", ".md", ".yaml", ".mjs")
 SKIP_DIRS = {".venv", ".git", "__pycache__"}
 SELF = Path(__file__).name
@@ -165,12 +170,12 @@ def test_no_source_app_id():
 # Genericize personal-name references (Andrew->Alice, David->Bob) across the
 # whole shipped scope before the public v0.1 push. This gate asserts ZERO
 # case-insensitive whole-word matches of the two personal names under
-# ``otto/``, ``tests/``, ``templates/`` AND ``examples/``. ``examples/`` is
-# added to the scan roots here (the branding sweeps above stop at
-# ``templates/``). This module is skipped by the walker (SELF in SKIP_FILES),
-# so the literal names written in the patterns and docstrings below are not
-# self-matched; the sibling gate module is skipped for the same reason.
-_NAME_SCAN_ROOTS = SCAN_ROOTS + (REPO_ROOT / "examples",)
+# ``otto/``, ``tests/``, ``templates/`` AND ``examples/`` — the same roots the
+# branding sweeps above now scan (``examples/`` was added to ``SCAN_ROOTS`` in
+# the Phase-4 vars pass). This module is skipped by the walker (SELF in
+# SKIP_FILES), so the literal names written in the patterns and docstrings
+# below are not self-matched; the sibling gate module is skipped likewise.
+_NAME_SCAN_ROOTS = SCAN_ROOTS
 _ANDREW_RE = re.compile(r"\bandrew\b", re.I)
 _DAVID_RE = re.compile(r"\bdavid\b", re.I)
 

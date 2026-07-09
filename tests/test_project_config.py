@@ -158,3 +158,18 @@ def test_active_profile_dir_resolves(tmp_path, monkeypatch):
     cfg = tmp_path / "otto.yaml"
     cfg.write_text("profile: acme\n")
     assert active_profile_dir(cfg) == d
+
+
+def test_bundled_starter_profile_loads(tmp_path, monkeypatch):
+    from otto.project_config import resolve_profile_dir
+    monkeypatch.delenv("OTTO_PROFILE", raising=False)
+    # The bundled starter resolves even from an unrelated config dir (no
+    # profiles/ next to this otto.yaml → falls through to the package copy).
+    cfg = tmp_path / "otto.yaml"
+    cfg.write_text("profile: starter\n")
+    d = resolve_profile_dir("starter", cfg)
+    assert d is not None and (d / "otto.yaml").is_file()
+    pc = load_project_config(cfg)
+    for key in ("PROJECT_NAME", "APP_URL", "DEV_URL", "TEST_COMMAND",
+                "DEPLOY_STEP", "REPOS"):
+        assert key in pc.vars_map
