@@ -131,7 +131,7 @@ No cloud, database, or web service is required for the core loop.
 
 ## Roadmap
 
-v0.1 ships the sanitized, config‑driven core. Planned next:
+v0.1 ships the sanitized, config‑driven core. The full phased plan — through production‑grade parity and one‑command cloud self‑host — is in **[docs/ROADMAP.md](docs/ROADMAP.md)**. In brief:
 
 - **Web dashboard** — live worker cards, browser terminal, and push notifications.
 - **`dev-first` completion policy** — a staged `dev → main` release model alongside trunk, selectable per project.
