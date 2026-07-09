@@ -988,11 +988,17 @@ def tick_once(*, log_path: Path | None = None) -> dict:
         except Exception:
             return None  # fail-safe — treated as not-merged; next tick retries
 
-    close_on_dev_merge_actions = close_on_dev_merge.decide(
-        candidate_issues=list(in_progress_q) + list(awaiting_input_q),
-        issue_fetcher=_issue_fetcher_close_on_dev_merge,
-        pr_state_fetcher=_pr_state_for_close_on_dev_merge,
-    )
+    # Phase 5 — this backstop is dev-first-only. Under `trunk`, GitHub's native
+    # `Closes #N` auto-closes on the default-branch merge and the dev-validated
+    # marker is never posted, so the completion policy switches the rule off.
+    if config.COMPLETION_POLICY.runs_close_on_dev_merge_backstop:
+        close_on_dev_merge_actions = close_on_dev_merge.decide(
+            candidate_issues=list(in_progress_q) + list(awaiting_input_q),
+            issue_fetcher=_issue_fetcher_close_on_dev_merge,
+            pr_state_fetcher=_pr_state_for_close_on_dev_merge,
+        )
+    else:
+        close_on_dev_merge_actions = []
     actions.extend(close_on_dev_merge_actions)
     closing_issue_nums = {a.issue_num for a in close_on_dev_merge_actions}
 

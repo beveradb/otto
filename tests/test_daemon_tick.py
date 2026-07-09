@@ -1890,3 +1890,26 @@ def test_tick_does_not_re_label_already_labelled_issue(
         e["num"] == 1234 and "otto:state:needs-triage" in (e.get("add_labels") or [])
         for e in captured_edits
     )
+
+
+def test_close_on_dev_merge_gated_by_completion_policy(fake_world, monkeypatch):
+    """Phase 5: the close-on-dev-merge backstop runs only under dev-first. Under
+    trunk (GitHub-native `Closes #N` closes the issue on the default-branch
+    merge), the tick must not even call the rule."""
+    from otto.completion_policy import make_policy
+
+    calls = []
+    monkeypatch.setattr(
+        tick_mod.close_on_dev_merge, "decide",
+        lambda **kw: (calls.append("called"), [])[1],
+    )
+
+    # trunk → backstop off → decide NOT called.
+    monkeypatch.setattr(config, "COMPLETION_POLICY", make_policy("trunk"))
+    tick_mod.tick_once(log_path=fake_world / "daemon.jsonl")
+    assert calls == [], "close_on_dev_merge.decide must NOT run under trunk"
+
+    # dev-first → backstop on → decide called exactly once.
+    monkeypatch.setattr(config, "COMPLETION_POLICY", make_policy("dev-first"))
+    tick_mod.tick_once(log_path=fake_world / "daemon.jsonl")
+    assert calls == ["called"], "close_on_dev_merge.decide must run under dev-first"

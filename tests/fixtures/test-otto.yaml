@@ -29,7 +29,10 @@ approve_authors:
   - alice
   - bob
 label_prefix: "otto:"
-branch_model: trunk
+branch_model: dev-first   # suite default exercises the dev-first machinery
+                          # (otto validate + close_on_dev_merge). DEFAULT_CONFIG
+                          # (no otto.yaml) stays trunk; trunk is covered by tests
+                          # that override COMPLETION_POLICY.
 # Phase 4 project vars — a realistic, generic set so tests that dispatch the
 # real worker-kickoff template render cleanly. Fail-loud (unresolved-token
 # abort) is exercised explicitly by tests that monkeypatch PROJECT_VARS empty.
