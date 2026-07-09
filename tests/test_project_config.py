@@ -160,6 +160,25 @@ def test_active_profile_dir_resolves(tmp_path, monkeypatch):
     assert active_profile_dir(cfg) == d
 
 
+def test_env_profile_without_otto_yaml_loads_bundled_vars(tmp_path, monkeypatch):
+    # No otto.yaml anywhere; OTTO_PROFILE alone selects the bundled starter.
+    # load_project_config must agree with active_profile_dir and still load the
+    # profile's vars (regression: it used to early-return DEFAULT_CONFIG).
+    monkeypatch.delenv("OTTO_CONFIG", raising=False)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OTTO_PROFILE", "starter")
+    pc = load_project_config()
+    assert pc.vars_map["PROJECT_NAME"] == "Example"
+    assert pc.vars_map["APP_URL"] == "https://example.com"
+
+
+def test_no_file_no_profile_still_returns_default(tmp_path, monkeypatch):
+    monkeypatch.delenv("OTTO_CONFIG", raising=False)
+    monkeypatch.delenv("OTTO_PROFILE", raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert load_project_config() is DEFAULT_CONFIG
+
+
 def test_bundled_starter_profile_loads(tmp_path, monkeypatch):
     from otto.project_config import resolve_profile_dir
     monkeypatch.delenv("OTTO_PROFILE", raising=False)

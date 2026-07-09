@@ -134,15 +134,23 @@ def _build_config(merged: dict) -> ProjectConfig:
 
 def load_project_config(path: Path | None = None) -> ProjectConfig:
     """Load the project config, merging ``DEFAULT_CONFIG`` < active profile
-    fragment < the project ``otto.yaml`` (``vars`` deep-merged per key)."""
+    fragment < the project ``otto.yaml`` (``vars`` deep-merged per key).
+
+    With no ``otto.yaml`` present and no ``OTTO_PROFILE`` set, returns the
+    built-in ``DEFAULT_CONFIG`` unchanged. ``OTTO_PROFILE`` alone (no
+    ``otto.yaml``) still loads that profile's fragment, resolved relative to the
+    current working directory — this keeps ``load_project_config`` consistent
+    with ``active_profile_dir`` (which also honours env-only profile selection).
+    """
     found = _find_config(path)
-    if found is None:
-        return DEFAULT_CONFIG
-    raw = yaml.safe_load(found.read_text()) or {}
-    layers: list[dict] = []
+    raw = (yaml.safe_load(found.read_text()) or {}) if found is not None else {}
     name = _active_profile_name(raw)
+    if found is None and not name:
+        return DEFAULT_CONFIG
+    layers: list[dict] = []
     if name:
-        pdir = resolve_profile_dir(name, found)
+        config_path = found if found is not None else (Path.cwd() / "otto.yaml")
+        pdir = resolve_profile_dir(name, config_path)
         if pdir is not None:
             frag = pdir / "otto.yaml"
             if frag.is_file():
