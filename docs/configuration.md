@@ -124,6 +124,29 @@ profiles/
 Worked example — `OTTO_PROFILE=starter` supplies generic `example.com` values so
 you can see a fully‑rendered kickoff before authoring your own.
 
+## Completion policy (`branch_model`)
+
+`branch_model` selects how a task reaches **done** — Otto ships two policies:
+
+- **`trunk`** (default): merging a PR to the default branch **is** the terminal
+  state. GitHub's native `Closes #N` auto-closes the tracking issue on merge.
+  There is no separate validation or release step — `otto validate` is a no-op
+  and the daemon's close-on-dev-merge backstop is off.
+- **`dev-first`**: work merges to a staging/integration branch first, and that
+  merge is **not** terminal. A worker runs `otto validate <issue> --evidence
+  "…"` to mark the change verified-in-dev; the tracking issue then closes (the
+  daemon's `close_on_dev_merge` backstop closes it once the dev-merged PRs land
+  and the dev-validated marker is present). A production release (`dev → main`)
+  is a **separate, human-gated step the daemon never triggers**.
+
+```yaml
+branch_model: dev-first   # or: trunk (the default)
+```
+
+Switching `branch_model` changes real behaviour: under `trunk` the
+`close_on_dev_merge` daemon rule is skipped and `otto validate` no-ops; under
+`dev-first` both are active.
+
 ## Optional features & extras
 
 The core install is **`pyyaml`-only** — every heavy dependency is imported
