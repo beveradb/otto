@@ -4,13 +4,18 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from otto.project_config import load_project_config
+from otto.project_config import active_profile_dir, load_project_config
 
 # Load the per-project config ONCE at import. Every previously-hardcoded
 # identifier below (owner/repo roster, assignees, claimers, worker slots,
 # label prefix, approve-authors) is sourced from this. With no otto.yaml
 # present it falls back to the generic ``DEFAULT_CONFIG``.
 _PROJECT = load_project_config()
+_PROFILE_DIR = active_profile_dir()
+
+# Project ``{{TOKEN}}`` values (Phase 4) — filled into kickoff/triage prompts
+# by ``otto.render``. Sourced from the otto.yaml / active-profile ``vars:`` map.
+PROJECT_VARS: dict[str, str] = _PROJECT.vars_map
 
 # .workflow-manager/wfm/config.py → parents[1] is .workflow-manager
 OTTO_ROOT: Path = Path(__file__).resolve().parents[1]
@@ -27,10 +32,21 @@ RUNTIME_DIR: Path = (
 STATE_PATH: Path = RUNTIME_DIR / "state.json"
 LOG_PATH: Path = RUNTIME_DIR / "log.jsonl"
 TEMPLATES_DIR: Path = OTTO_ROOT / "templates"
-KICKOFF_TEMPLATE: Path = TEMPLATES_DIR / "worker-kickoff.md"
-TRIAGE_KICKOFF_TEMPLATE: Path = TEMPLATES_DIR / "triage-kickoff.md"
-TRIAGE_TEMPLATE: Path = TEMPLATES_DIR / "triage.md"
-TRIAGE_LLM_TEMPLATE: Path = TEMPLATES_DIR / "triage-llm.md"
+
+
+def _template(name: str) -> Path:
+    """A profile's ``templates/<name>`` override if present, else the package copy."""
+    if _PROFILE_DIR is not None:
+        override = _PROFILE_DIR / "templates" / name
+        if override.is_file():
+            return override
+    return TEMPLATES_DIR / name
+
+
+KICKOFF_TEMPLATE: Path = _template("worker-kickoff.md")
+TRIAGE_KICKOFF_TEMPLATE: Path = _template("triage-kickoff.md")
+TRIAGE_TEMPLATE: Path = _template("triage.md")
+TRIAGE_LLM_TEMPLATE: Path = _template("triage-llm.md")
 
 # Daemon paths (all under runtime/)
 DAEMON_PID_PATH: Path = RUNTIME_DIR / "daemon.pid"

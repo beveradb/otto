@@ -127,3 +127,54 @@ def test_recover_stale_in_progress_min_seconds_default(monkeypatch):
 def test_recover_stale_in_progress_min_seconds_env_override(monkeypatch):
     monkeypatch.setenv("OTTO_RECOVER_STALE_IN_PROGRESS_MIN_S", "1")
     assert config.recover_stale_in_progress_min_seconds() == 1
+
+
+# --- Phase 4: PROJECT_VARS + profile-aware template resolution --------------
+# These reload ``otto.config`` under a bespoke OTTO_CONFIG, then restore the
+# suite-default config (set by conftest at import) and reload once more so the
+# global module is clean for later tests.
+
+
+def _reload_config_with(monkeypatch, cfg_path):
+    import importlib
+    import os
+    orig = os.environ.get("OTTO_CONFIG")
+    monkeypatch.setenv("OTTO_CONFIG", str(cfg_path))
+    monkeypatch.delenv("OTTO_PROFILE", raising=False)
+    importlib.reload(config)
+
+    def _restore():
+        if orig is not None:
+            os.environ["OTTO_CONFIG"] = orig
+        else:
+            os.environ.pop("OTTO_CONFIG", None)
+        importlib.reload(config)
+
+    return _restore
+
+
+def test_project_vars_and_profile_template_resolution(tmp_path, monkeypatch):
+    prof = tmp_path / "profiles" / "acme"
+    (prof / "templates").mkdir(parents=True)
+    (prof / "otto.yaml").write_text("vars:\n  APP_URL: https://acme.example.com\n")
+    (prof / "templates" / "worker-kickoff.md").write_text("ACME OVERRIDE\n")
+    (tmp_path / "otto.yaml").write_text("owner: acme\nprofile: acme\n")
+
+    restore = _reload_config_with(monkeypatch, tmp_path / "otto.yaml")
+    try:
+        assert config.PROJECT_VARS["APP_URL"] == "https://acme.example.com"
+        assert config.KICKOFF_TEMPLATE == prof / "templates" / "worker-kickoff.md"
+    finally:
+        restore()
+
+
+def test_template_falls_back_to_package_when_no_override(tmp_path, monkeypatch):
+    (tmp_path / "profiles" / "acme").mkdir(parents=True)
+    (tmp_path / "profiles" / "acme" / "otto.yaml").write_text("vars: {}\n")
+    (tmp_path / "otto.yaml").write_text("profile: acme\n")
+
+    restore = _reload_config_with(monkeypatch, tmp_path / "otto.yaml")
+    try:
+        assert config.KICKOFF_TEMPLATE == config.TEMPLATES_DIR / "worker-kickoff.md"
+    finally:
+        restore()
