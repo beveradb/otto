@@ -1,0 +1,91 @@
+# Configuration
+
+Otto is configured by a single **`otto.yaml`** file, plus optional `OTTO_*` environment variables for runtime tuning.
+
+## Where Otto looks for `otto.yaml`
+
+In order:
+
+1. An explicit path passed in code (`load_project_config(path)`).
+2. The `OTTO_CONFIG` environment variable.
+3. `./otto.yaml` in the current directory.
+4. Walking up the parent directories until one contains `otto.yaml`.
+
+If none is found, Otto falls back to a built‑in generic default (trunk‑based, `otto:` label prefix, empty `owner`/`repos`) — enough to import the package, but you must set at least `owner` and `repos` to do anything useful.
+
+## `otto.yaml` reference
+
+Only `owner` and `repos` are required; everything else has a sensible default. Unset keys inherit the default (partial configs are fine).
+
+```yaml
+# Otto project config.
+owner: acme                 # (required) GitHub user/org — github.com/acme/*
+repos: [web, api]           # (required) repos Otto dispatches work across
+
+default_branch: main        # branch PRs target (default: main)
+branch_model: trunk         # trunk = merge straight to default_branch (default)
+                            #   ("dev-first" staged model is on the roadmap)
+
+assignees: [any]            # otto:assignee:* queues this deployment claims (default: [any])
+worker_slots: [A, B, C]     # one Claude Code worker per slot (default: A,B,C)
+claimers: []                # external actors that can claim an issue off the queue
+approve_authors: []         # GitHub logins whose `/approve` resumes gated work
+label_prefix: "otto:"       # namespace for the labels Otto provisions (default: otto:)
+
+workspace_root: null        # optional: absolute path to your repo checkout root
+                            #   (else derived from OTTO_WORKSPACE_ROOT / the OS user)
+```
+
+| Field | Type | Default | Purpose |
+|---|---|---|---|
+| `owner` | string | `""` | GitHub user/org that owns the repos. **Required.** |
+| `repos` | list | `[]` | Repos Otto dispatches work across. **Required.** |
+| `default_branch` | string | `main` | Branch that PRs target and that "done" is measured against. |
+| `branch_model` | `trunk` \| `dev-first` | `trunk` | Completion policy. `trunk` merges to `default_branch`; `dev-first` (roadmap) adds a staged `dev → main` gate. |
+| `assignees` | list | `[any]` | Which `otto:assignee:*` queues this deployment picks up. |
+| `worker_slots` | list | `[A, B, C]` | Pane slots; one Claude Code worker each. |
+| `claimers` | list | `[]` | Canonical `otto:claimed-by:*` values (an issue claimed by an external actor is hidden from dispatch). |
+| `approve_authors` | list | `[]` | GitHub logins whose `/approve` comment resumes a review‑gated worker. |
+| `label_prefix` | string | `otto:` | Prefix for every label Otto provisions and reads. An org adopting Otto onto an existing label scheme can override this. |
+| `workspace_root` | string \| null | `null` | Where your repo(s) are checked out. Falls back to `OTTO_WORKSPACE_ROOT`, then `/home/<user>/workspace`. |
+
+## The label taxonomy
+
+Otto provisions and drives a small set of namespaced GitHub labels (prefix from `label_prefix`, default `otto:`):
+
+- **`otto:state:*`** — `needs-triage`, `triaging`, `triage-blocked`, `backlog`, `in-progress`, `awaiting-input`, `gated`, `done`.
+- **`otto:priority:*`** — task priority, used to pick the top of the queue.
+- **`otto:autonomy:*`** — `full` (default), `pr-review-required`, `plan-review-required`. Most‑restrictive wins if several are present.
+- **`otto:assignee:*`** — which deployment/queue owns an issue (`any` is the shared queue).
+- **`otto:claimed-by:*`** — an external actor has claimed the issue; hidden from dispatch.
+
+`otto setup` creates these for you.
+
+## Runtime tuning: `OTTO_*` environment variables
+
+Behavioural knobs are read **each tick**, so you can change them without restarting the daemon. A representative set (see `otto/config.py` and `otto/context.py` for the full list):
+
+| Variable | Default | Effect |
+|---|---|---|
+| `OTTO_CONFIG` | — | Explicit path to `otto.yaml`. |
+| `OTTO_RUNTIME_DIR` | `<pkg>/runtime` | Where state, logs, and transcripts live. |
+| `OTTO_ENGINEER_NAME` | `$USER` → `operator` | Operator/engineer identity. |
+| `OTTO_WORKSPACE_ROOT` | derived | Repo checkout root (overrides `workspace_root`). |
+| `OTTO_DAEMON_TICK_SECONDS` | `60` | Loop cadence. |
+| `OTTO_DAEMON_STUCK_MINUTES` | `30` | When a running worker is considered stuck. |
+| `OTTO_DAEMON_DISPATCH_ENABLED` | `true` | Master switch for auto‑dispatch. |
+| `OTTO_DAEMON_TRIAGE_ENABLED` | `true` | Master switch for auto‑triage. |
+| `OTTO_APPROVE_AUTHORS` | (config) | Comma‑separated approver logins (overrides `approve_authors`). |
+| `OTTO_VERIFY_DISABLE` | unset | Set `1` to skip the LLM completion‑verify judge. |
+| `OTTO_WEB_PUSH_DISABLED` | unset | Set `1` to disable push notifications. |
+| `OTTO_BOT_APP_ID` | — | Numeric ID of your GitHub App, if you use App‑based auth. |
+
+## LLM and notification features (optional)
+
+The core loop needs no LLM. A few daemon features do call a model or an external service, and each fails soft (skips) if unconfigured and has a kill‑switch:
+
+- **Completion verification** — an LLM judge sanity‑checks a finished session (`OTTO_VERIFY_DISABLE=1` to skip).
+- **Auto‑triage** — turns raw `needs-triage` issues into structured backlog items (`OTTO_DAEMON_TRIAGE_ENABLED=false` to skip).
+- **Notifications** — Web Push / Discord for escalations (`OTTO_WEB_PUSH_DISABLED=1` to disable).
+
+These require an Anthropic API key (for the LLM features) and the relevant service credentials, supplied via the environment — never committed.
