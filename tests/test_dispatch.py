@@ -79,6 +79,24 @@ def test_dispatch_picks_idle_pane_when_no_slot_specified(fake_env, monkeypatch):
     assert backend.focus_pane.called and backend.submit_return.called
 
 
+def test_dispatch_aborts_and_reverts_on_unresolved_token(fake_env, monkeypatch):
+    """Phase 4 fail-loud: an unset project token ({{APP_URL}}) aborts the
+    dispatch AND reverts the slot claim so the worker isn't wedged."""
+    from otto import gh, state
+    tmpl = fake_env / "templates" / "worker-kickoff.md"
+    tmpl.write_text("Slot {{slot}} on #{{issue_num}} — app {{APP_URL}}\n")  # APP_URL unset
+    monkeypatch.setattr(dispatch, "PROJECT_VARS", {})
+    monkeypatch.setattr(gh, "issue_view", lambda num, **kw: {
+        "title": "X", "body": "## Brief\nB", "state": "OPEN",
+        "labels": [{"name": "otto:state:backlog"}, {"name": "otto:assignee:alice"}],
+    })
+    backend = MagicMock()
+    with pytest.raises(dispatch.DispatchError):
+        dispatch.dispatch(num=712, slot="A", backend=backend)
+    s = state.load()
+    assert s["active_workers"]["A"] is None   # claim reverted
+
+
 def test_dispatch_substitutes_template_variables(fake_env, monkeypatch):
     from otto import gh
     monkeypatch.setattr(gh, "issue_view", lambda num, **kw: {

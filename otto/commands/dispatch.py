@@ -19,11 +19,13 @@ from typing import IO
 
 from otto import autonomy as autonomy_mod
 from otto import config as config_mod
+from otto import render as render_mod
 from otto import gh, issue, log, state, usage_client
 from otto.backends.base import PaneBackend
 from otto.config import (
     CLAUDE_PROJECT_DIR,
     KICKOFF_TEMPLATE,
+    PROJECT_VARS,
     RUNTIME_DIR,
     TRIAGE_KICKOFF_TEMPLATE,
     WORKSPACE_REPO,
@@ -451,35 +453,27 @@ def _render_kickoff(
     *,
     substitutions: dict[str, str],
     autonomy_blocks: dict[str, str],
+    project_vars: dict[str, str] | None = None,
 ) -> str:
-    """Fill a worker-kickoff template (workspace#207 + workspace#1417).
+    """Fill a worker-kickoff template via the shared render pipeline.
 
-    The autonomy review blocks are injected FIRST, then the scalar
+    Delegates to ``render.render_prompt`` (Phase 4). The autonomy review blocks
+    are injected FIRST, then hint comments are stripped, then the scalar
     substitutions run — so any ``{{issue_num}}`` / ``{{slot}}`` placeholders
-    *inside* an injected block are resolved too. The pre-#1417 order (scalars
-    first, blocks last) left those inner placeholders literal in the dispatched
-    kickoff, so a pr-review worker saw un-substituted ``otto pause-mark
-    {{issue_num}} --slot {{slot}}`` / ``gh issue view {{issue_num}}`` text.
+    *inside* an injected block are resolved too (workspace#1417) — then the
+    project ``vars`` fill (``{{APP_URL}}`` etc.), and finally the fail-loud
+    guard rejects any surviving ``{{…}}``.
 
-    For ``full`` autonomy the blocks are empty strings, so the result is
-    byte-identical to a plain scalar fill (the #207 back-compat guarantee).
+    For ``full`` autonomy (empty review blocks) and no project vars the result
+    is byte-identical to a plain scalar fill (the #207 back-compat guarantee).
     """
-    filled = (
-        template
-        .replace("{{plan_review_block}}", autonomy_blocks["plan_review_block"])
-        .replace("{{pr_review_block}}", autonomy_blocks["pr_review_block"])
-        # workspace#1494 — autonomy-aware plan-PR merge instruction. For
-        # plan-review-required this swaps the "set auto-merge" clause for a
-        # "do NOT merge the plan PR; leave it open as your pause artifact" one,
-        # so a compliant worker can't self-merge its plan doc before review.
-        .replace(
-            "{{plan_pr_merge_instruction}}",
-            autonomy_blocks["plan_pr_merge_instruction"],
-        )
+    return render_mod.render_prompt(
+        template,
+        runtime_subs=substitutions,
+        autonomy_blocks=autonomy_blocks,
+        project_vars=project_vars or {},
+        context="kickoff",
     )
-    for key, value in substitutions.items():
-        filled = filled.replace(key, value)
-    return filled
 
 
 def dispatch(
@@ -622,20 +616,38 @@ def dispatch(
 
     # Now we have the slot — fill the template with the real slot and write the kickoff.
     final_prompt_path = RUNTIME_DIR / f"kickoff-{num}-{chosen_slot}.md"
-    filled = _render_kickoff(
-        template,
-        substitutions={
-            "{{slot}}": chosen_slot,
-            "{{issue_num}}": str(num),
-            "{{title}}": title,
-            "{{brief}}": parsed.get("brief", "") or "_no brief_",
-            "{{acceptance_criteria}}": ac_list,
-            "{{repos_list}}": repos_list,
-            "{{notes}}": parsed.get("notes", "") or "_no notes_",
-            "{{issue_url}}": issue_url,
-        },
-        autonomy_blocks=autonomy_blocks,
-    )
+    try:
+        filled = _render_kickoff(
+            template,
+            substitutions={
+                "{{slot}}": chosen_slot,
+                "{{issue_num}}": str(num),
+                "{{title}}": title,
+                "{{brief}}": parsed.get("brief", "") or "_no brief_",
+                "{{acceptance_criteria}}": ac_list,
+                "{{repos_list}}": repos_list,
+                "{{notes}}": parsed.get("notes", "") or "_no notes_",
+                "{{issue_url}}": issue_url,
+            },
+            autonomy_blocks=autonomy_blocks,
+            project_vars=PROJECT_VARS,
+        )
+    except render_mod.UnresolvedTokenError as e:
+        # Phase 4 fail-loud: a project token (e.g. {{APP_URL}}) has no value in
+        # otto.yaml / the active profile. The slot is already claimed + /clear'd
+        # at this point, so revert the claim before propagating so a mis-config
+        # can't wedge a worker slot.
+        _revert_claim(chosen_slot)
+        log.append(
+            cmd="dispatch",
+            args={"issue_num": num, "slot": chosen_slot},
+            result="unresolved_tokens_aborted",
+            by_pane=by_pane,
+        )
+        raise DispatchError(
+            f"kickoff for #{num} has {e} Kickoff NOT sent; slot "
+            f"{chosen_slot} reverted to idle."
+        ) from e
     # Issue #37 — append a per-dispatch UUID4 token as a hidden HTML comment so
     # the capture step can identify which JSONL belongs to this dispatch under
     # concurrent activity (mtime alone is racy; see module docstring).

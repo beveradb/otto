@@ -9,8 +9,11 @@ left pr-review workers with un-substituted ``otto pause-mark {{issue_num}}
 """
 from __future__ import annotations
 
+import pytest
+
 from otto.autonomy import blocks_for
 from otto.commands.dispatch import _render_kickoff
+from otto.render import UnresolvedTokenError
 
 
 def test_autonomy_block_inner_placeholders_resolve():
@@ -104,3 +107,33 @@ def test_plan_review_kickoff_forbids_merge():
     )
     assert "do NOT merge this plan PR" in out
     assert "set auto-merge" not in out
+
+
+# ---------------------------------------------------------------------------
+# Phase 4 — project vars + fail-loud guard through _render_kickoff.
+# ---------------------------------------------------------------------------
+
+def test_render_kickoff_fills_project_vars_and_strips_hint():
+    template = (
+        "You are a {{PROJECT_NAME}} worker on #{{issue_num}}."
+        "<!-- {{PROJECT_NAME}} set in otto.yaml / your profile -->"
+    )
+    out = _render_kickoff(
+        template,
+        substitutions={"{{issue_num}}": "7"},
+        autonomy_blocks={"pr_review_block": "", "plan_review_block": "",
+                         "plan_pr_merge_instruction": ""},
+        project_vars={"PROJECT_NAME": "Acme"},
+    )
+    assert out == "You are a Acme worker on #7."
+
+
+def test_render_kickoff_raises_on_unresolved_project_var():
+    with pytest.raises(UnresolvedTokenError):
+        _render_kickoff(
+            "app at {{APP_URL}}",
+            substitutions={},
+            autonomy_blocks={"pr_review_block": "", "plan_review_block": "",
+                             "plan_pr_merge_instruction": ""},
+            project_vars={},
+        )
