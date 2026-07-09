@@ -124,6 +124,28 @@ profiles/
 Worked example — `OTTO_PROFILE=starter` supplies generic `example.com` values so
 you can see a fully‑rendered kickoff before authoring your own.
 
+## Optional features & extras
+
+The core install is **`pyyaml`-only** — every heavy dependency is imported
+lazily, so `pip install otto-orchestrator` gives you the CLI + daemon with no
+other requirements. Opt into a feature by installing its extra; each feature
+**fails soft** (logs and degrades) when its dependency or credentials are
+absent, so a partial install never crashes the core.
+
+```bash
+pip install "otto-orchestrator[notify]"         # web-push notifications
+pip install "otto-orchestrator[github-app]"     # GitHub App bot auth
+pip install "otto-orchestrator[control-plane]"  # multi-VM control plane
+pip install "otto-orchestrator[full]"           # everything
+```
+
+| Feature | Extra | Enable via | Fails soft to |
+|---|---|---|---|
+| Web-push notifications | `notify` (`pywebpush`, `cryptography`) | `OTTO_WEB_PUSH_VAPID_PRIVATE_KEY_PATH`, `OTTO_WEB_PUSH_VAPID_SUBJECT`; kill-switch `OTTO_WEB_PUSH_DISABLED=1` | `otto push` records a `fanout-failed` audit entry and continues — the push action never raises. (Discord alerts use stdlib `urllib`, no extra.) |
+| GitHub App bot auth | `github-app` (`pyjwt`, `cryptography`, `requests`) | `OTTO_BOT_APP_ID` + `OTTO_BOT_PRIVATE_KEY` (or `OTTO_BOT_PRIVATE_KEY_PATH`) | Personal-access-token (PAT) auth — when the App is unconfigured or the deps are absent, GitHub calls transparently fall back to your `GH_TOKEN`. |
+| Multi-VM control plane | `control-plane` (`requests`) | `OTTO_CONTROL_URL` | A no-op / documented safe defaults — an unset URL or a missing `requests` behaves like an unreachable control plane. |
+| LLM completion verify | — (uses the `claude` CLI) | on by default; kill-switch `OTTO_VERIFY_DISABLE=1` (+ `OTTO_VERIFY_*` tunables) | The Stop hook transitions the slot directly without the LLM check. |
+
 ## The label taxonomy
 
 Otto provisions and drives a small set of namespaced GitHub labels (prefix from `label_prefix`, default `otto:`):
