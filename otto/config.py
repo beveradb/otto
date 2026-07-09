@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from otto.completion_policy import make_policy
 from otto.project_config import active_profile_dir, load_project_config
 
 # Load the per-project config ONCE at import. Every previously-hardcoded
@@ -102,6 +103,14 @@ WORKSPACE_REPO: str = (
 # Label namespace — configurable so an adopting org can keep its existing
 # label prefix (e.g. "wfm:") while the generic default is "otto:".
 LABEL_PREFIX: str = _PROJECT.label_prefix
+
+# Completion policy (Phase 5) — how an issue reaches "done", selected by
+# `branch_model`. trunk: merge to the default branch is terminal (GitHub-native
+# `Closes #N`). dev-first: merge to the integration branch → `otto validate` →
+# close, with the `close_on_dev_merge` backstop; a prod release is a separate
+# human step the daemon never triggers. Consumed by the close_on_dev_merge tick
+# gate and `otto validate`.
+COMPLETION_POLICY = make_policy(_PROJECT.branch_model)
 
 STATES: tuple[str, ...] = (
     "needs-triage",
