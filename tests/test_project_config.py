@@ -64,3 +64,34 @@ def test_ancestor_search(tmp_path, monkeypatch):
     monkeypatch.delenv("OTTO_CONFIG", raising=False)
     monkeypatch.chdir(sub)
     assert load_project_config().owner == "ancestor"
+
+
+def test_vars_absent_is_empty_map(tmp_path):
+    cfg = tmp_path / "otto.yaml"
+    cfg.write_text("owner: acme\n")
+    pc = load_project_config(cfg)
+    assert pc.vars == ()
+    assert pc.vars_map == {}
+
+
+def test_vars_coerced_to_map(tmp_path):
+    cfg = tmp_path / "otto.yaml"
+    cfg.write_text(
+        "owner: acme\n"
+        "vars:\n"
+        "  PROJECT_NAME: Acme\n"
+        "  APP_URL: https://acme.example.com\n"
+    )
+    pc = load_project_config(cfg)
+    assert pc.vars_map == {
+        "PROJECT_NAME": "Acme",
+        "APP_URL": "https://acme.example.com",
+    }
+    # stored immutably (hashable tuple-of-pairs)
+    assert isinstance(pc.vars, tuple)
+    hash(pc.vars)  # must not raise
+
+
+def test_default_config_has_empty_vars():
+    assert DEFAULT_CONFIG.vars == ()
+    assert DEFAULT_CONFIG.vars_map == {}

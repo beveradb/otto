@@ -35,6 +35,12 @@ class ProjectConfig:
     approve_authors: tuple[str, ...] = ()
     label_prefix: str = "otto:"
     branch_model: str = "trunk"
+    vars: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def vars_map(self) -> dict[str, str]:
+        """The ``vars`` tuple-of-pairs exposed as a plain mutable dict."""
+        return dict(self.vars)
 
 
 DEFAULT_CONFIG = ProjectConfig()
@@ -62,7 +68,11 @@ def load_project_config(path: Path | None = None) -> ProjectConfig:
     raw = yaml.safe_load(found.read_text()) or {}
     coerced: dict = {}
     for key, value in raw.items():
-        if key in _TUPLE_FIELDS and value is not None:
+        if key == "vars" and value is not None:
+            coerced["vars"] = tuple(
+                sorted((str(k), str(v)) for k, v in dict(value).items())
+            )
+        elif key in _TUPLE_FIELDS and value is not None:
             coerced[key] = tuple(value)
         elif key in ProjectConfig.__dataclass_fields__:
             coerced[key] = value
