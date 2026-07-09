@@ -33,6 +33,33 @@ class _StubResp:
             raise RuntimeError(f"HTTP {self.status_code}")
 
 
+def test_requests_helper_none_when_absent(monkeypatch):
+    """Phase 6: `requests` is a lazy optional dep. `_requests()` returns None
+    (not ImportError) when it isn't installed, so control-plane calls degrade
+    to the same safe fallback as an unreachable control plane."""
+    import sys
+    monkeypatch.setitem(sys.modules, "requests", None)  # simulate absent dep
+    assert control_plane_client._requests() is None
+
+
+def test_fail_soft_without_requests(monkeypatch):
+    """With `requests` absent AND OTTO_CONTROL_URL set, calls no-op / return the
+    documented safe defaults rather than raising."""
+    import sys
+    monkeypatch.setenv("OTTO_CONTROL_URL", "https://control.example.com")
+    monkeypatch.setitem(sys.modules, "requests", None)
+    assert control_plane_client.get_team_control() == {
+        "emergency_stop": False,
+        "default_vm": None,
+        "dispatch_globally_enabled": True,
+        "registered_engineers": [],
+    }
+    control_plane_client.post_heartbeat(
+        free_panes=1, in_flight=[], daemon_enabled=True,
+        dispatch_enabled=True, rate_limit={},
+    )  # no raise
+
+
 def test_post_heartbeat_no_control_url_is_noop(monkeypatch):
     """Empty OTTO_CONTROL_URL must not blow up — local dev case."""
     called = []
@@ -288,7 +315,10 @@ def test_id_token_uses_metadata_server_with_audience(monkeypatch):
         captured["headers"] = headers
         return MagicMock(text="fake-token", raise_for_status=lambda: None)
 
-    monkeypatch.setattr(control_plane_client.requests, "get", fake_get)
+    # requests is now a lazy optional dep; patch the real module that
+    # _requests() returns (Phase 6 — no module-scope import to patch).
+    import requests
+    monkeypatch.setattr(requests, "get", fake_get)
     token = control_plane_client._id_token("https://x.run.app")
     assert token == "fake-token"
     assert "audience=https://x.run.app" in captured["url"]

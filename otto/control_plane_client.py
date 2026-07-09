@@ -20,14 +20,35 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any
-
-import requests
+from typing import TYPE_CHECKING, Any
 
 from otto import _engineer
 
+if TYPE_CHECKING:  # pragma: no cover — annotations only; runtime import is lazy
+    import requests
+
 
 logger = logging.getLogger(__name__)
+
+
+def _requests():
+    """Lazily import ``requests`` (the control-plane HTTP dep, a Phase-6 extra).
+
+    Returns the module, or logs a warning and returns ``None`` if it isn't
+    installed — so control-plane calls degrade to the same safe-default
+    fallback as an unreachable control plane (install
+    ``otto-orchestrator[control-plane]`` to enable). The core stays
+    ``pyyaml``-only.
+    """
+    try:
+        import requests
+    except ImportError:
+        logger.warning(
+            "control plane requires the `requests` package "
+            '(pip install "otto-orchestrator[control-plane]"); using safe defaults.'
+        )
+        return None
+    return requests
 
 _CONTROL_URL_ENV = "OTTO_CONTROL_URL"
 # `format=full` is REQUIRED — without it, the GCE metadata server returns
@@ -55,8 +76,11 @@ def _id_token(audience: str) -> str | None:
     rejects tokens minted with a different audience. Returns None on
     any failure (handlers fail-soft).
     """
+    req = _requests()
+    if req is None:
+        return None
     try:
-        resp = requests.get(
+        resp = req.get(
             _METADATA_URL.format(audience=audience),
             headers=_METADATA_HEADERS,
             timeout=_DEFAULT_TIMEOUT_S,
@@ -86,8 +110,11 @@ def _authed_request(
     token = _id_token(audience)
     if token is None:
         return None
+    req = _requests()
+    if req is None:
+        return None
     try:
-        return requests.request(
+        return req.request(
             method,
             url,
             json=json_body,
