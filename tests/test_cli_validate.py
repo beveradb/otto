@@ -40,3 +40,20 @@ def test_validate_requires_nonempty_evidence(monkeypatch):
     )
     with pytest.raises(cmd.ValidateError):
         cmd.validate(num=1417, evidence="   ")
+
+
+def test_validate_noop_under_trunk(monkeypatch):
+    """Phase 5: under a trunk policy `otto validate` is a no-op — merging to the
+    default branch is terminal, so no dev-validated marker is posted (and empty
+    evidence is not even an error, since validation is meaningless here)."""
+    from otto import config
+    from otto.completion_policy import make_policy
+
+    monkeypatch.setattr(config, "COMPLETION_POLICY", make_policy("trunk"))
+    monkeypatch.setattr(
+        gh, "issue_comment",
+        lambda *a, **k: pytest.fail("trunk policy must not post a dev-validated marker"),
+    )
+    resp = cmd.validate(num=42, evidence="")
+    assert resp["status"] == "skipped-trunk"
+    assert "no-op" in resp["message"]

@@ -656,14 +656,17 @@ def _add_validate_subcommand(sub):
 def _cmd_validate(args):
     from otto.commands import validate as validate_mod
     try:
-        validate_mod.validate(num=args.issue_num, evidence=args.evidence)
+        resp = validate_mod.validate(num=args.issue_num, evidence=args.evidence)
     except validate_mod.ValidateError as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    print(
-        f"issue #{args.issue_num}: dev-validated marker posted",
-        file=sys.stderr,
-    )
+    if resp.get("status") == "skipped-trunk":
+        print(resp.get("message", "otto validate: no-op under trunk"), file=sys.stderr)
+    else:
+        print(
+            f"issue #{args.issue_num}: dev-validated marker posted",
+            file=sys.stderr,
+        )
     return 0
 
 

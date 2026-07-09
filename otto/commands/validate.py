@@ -13,7 +13,7 @@ terminal-state violation). Per-change-type validation bars are documented in
 """
 from __future__ import annotations
 
-from otto import gh, log
+from otto import config, gh, log
 from otto.config import LABEL_PREFIX, WORKSPACE_REPO
 
 # Hidden, stable token so consumers (close_on_dev_merge, /wfm-review) can grep
@@ -31,8 +31,27 @@ def validate(*, num: int, evidence: str, by_pane: str | None = None) -> dict:
     ``evidence`` must be a non-empty one-liner describing the dev verification
     (refusing a hollow marker is the point — the marker means "actually checked
     in dev," not "merged and assumed green"). Returns the gh comment response
-    ``{"html_url", "created_at"}``.
+    ``{"html_url", "created_at"}``, or ``{"status": "skipped-trunk", ...}`` when
+    the completion policy is trunk (dev-validation is a no-op there).
     """
+    # Phase 5 — dev-validation only exists under a dev-first policy. Under trunk,
+    # merging to the default branch IS terminal (GitHub-native `Closes #N`), so
+    # there is no "merged-but-not-validated" middle state and no marker to post.
+    # No-op with a clear message rather than posting a meaningless marker.
+    if not config.COMPLETION_POLICY.requires_dev_validation:
+        msg = (
+            f"otto validate: branch_model={config.COMPLETION_POLICY.name} — merging "
+            "to the default branch is terminal, so dev-validation is a no-op "
+            "(no marker posted)."
+        )
+        log.append(
+            cmd="validate",
+            args={"issue_num": num},
+            result={"status": "skipped-trunk", "reason": msg},
+            by_pane=by_pane or "worker",
+        )
+        return {"status": "skipped-trunk", "message": msg}
+
     evidence = (evidence or "").strip()
     if not evidence:
         raise ValidateError(
